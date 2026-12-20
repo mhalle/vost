@@ -33,6 +33,10 @@ class ObjectSizer:
 
     def size(self, sha_hex: bytes) -> int:
         """Return the decompressed size of the object."""
+        # Stores that record sizes directly (e.g. dulwich-sqlite).
+        direct = getattr(self._store, "get_object_size", None)
+        if direct is not None:
+            return direct(sha_hex)
         if self._pack_index is None:
             self._build_pack_index()
 

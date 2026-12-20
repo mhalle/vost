@@ -176,6 +176,11 @@ def mount(
     ref_label = fs.ref_name or fs.commit_hash[:12]
     ops = GitStoreOperations(fs)
 
+    from ._sqlite import is_sqlite_repo
+    if is_sqlite_repo(fs._store._repo._drepo):
+        # A sqlite3 connection may only be used by the thread that made it.
+        nothreads = True
+
     fuse_kwargs: dict = {
         "ro": True,
         "attr_timeout": 3600,

@@ -4,6 +4,18 @@ All notable changes to vost are documented in this file.
 
 ## Unreleased
 
+**Added (Python):**
+
+- Single-file SQLite stores: `GitStore.open("data.db")` (also `.sqlite`, `.sqlite3`, or any existing SQLite file) stores the repository in one SQLite database via dulwich-sqlite. Install with `pip install "vost[sqlite]"`. Hashes are identical to bare git directories; bundles, backup and restore work across both.
+- Ranged reads (`fs.read(path, offset=, size=)`, `read_by_hash`) fetch only the needed chunks on SQLite stores; sizes come straight from the database.
+
+**Changed (Python):**
+
+- Requires Python 3.12+ (was 3.10+), matching dulwich-sqlite.
+- `GitStore.pack()`/`gc()` return 0 on stores without loose objects instead of failing.
+- `vost init --force` and `vost destroy` remove SQLite stores (and their `-wal`/`-shm` files) as well as directories.
+- FUSE mounts of SQLite stores always run single-threaded.
+
 ## v0.78.3 (2026-12-20)
 
 **Fixed (Python):**

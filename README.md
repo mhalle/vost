@@ -13,6 +13,7 @@ vost includes an intuitive Python API and an optional command line interface. Th
 ```
 pip install vost            # core library (dulwich only)
 pip install "vost[cli]"    # adds the vost command-line tool
+pip install "vost[sqlite]" # single-file SQLite stores (dulwich-sqlite)
 ```
 
 Or run the CLI without installing:
@@ -22,7 +23,7 @@ uvx "vost[cli]" -r myrepo.git ls : # run via uvx
 uv tool install "vost[cli]"       # or install as a persistent tool
 ```
 
-Requires Python 3.10+.
+Requires Python 3.12+.
 
 > **Note:** The `gc` CLI command shells out to an installed `git` executable. All other commands and the entire Python API are self-contained (pure dulwich).
 
@@ -51,6 +52,8 @@ print(fs.message)               # '+ hello.txt'
 ## Core concepts
 
 **Bare repository.** vost uses a *bare* Git repository -- one that contains only Git's internal object database, with no working directory or checked-out files. You won't see your stored files by browsing the repo directory; all data lives inside Git's content-addressable object store and is accessed exclusively through the vost API. This is by design: it avoids filesystem conflicts, keeps the storage compact, and lets Git handle deduplication and integrity.
+
+**Single-file SQLite stores.** Give `GitStore.open()` (or `--repo`) a path ending in `.db`, `.sqlite` or `.sqlite3` and the whole repository -- objects, refs, config and reflog -- lives in one SQLite file via [dulwich-sqlite](https://github.com/mhalle/dulwich-sqlite) (`pip install "vost[sqlite]"`; until dulwich-sqlite is on PyPI, first `pip install git+https://github.com/mhalle/dulwich-sqlite`). Object and commit hashes are identical to a bare git directory, and `backup`/`restore`/bundles move data between the two. Large blobs are split into content-defined chunks, so new versions only store changed regions, and ranged reads fetch only the chunks they need. Compression is zstd unless `compression=0`. Python only for now; the other ports still use bare git directories.
 
 **`GitStore`** opens or creates a bare repository. It exposes `branches` and `tags` as [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping) objects (supporting `.get`, `.keys`, `.values`, `.items`, etc.).
 

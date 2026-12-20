@@ -59,6 +59,19 @@ from ._helpers import (
 # init
 # ---------------------------------------------------------------------------
 
+def _remove_repo(repo_path: str) -> None:
+    """Delete a bare repo directory, or a SQLite store and its sidecar files."""
+    if os.path.isdir(repo_path):
+        import shutil
+        shutil.rmtree(repo_path)
+        return
+    for suffix in ("", "-wal", "-shm", "-journal", ".lock"):
+        try:
+            os.remove(repo_path + suffix)
+        except FileNotFoundError:
+            pass
+
+
 @main.command()
 @_repo_option
 @click.option("--branch", "-b", default="main", help="Initial branch name (default: main).")
@@ -68,8 +81,7 @@ def init(ctx, branch, force):
     """Create a new bare git repository."""
     repo_path = _require_repo(ctx)
     if force and os.path.exists(repo_path):
-        import shutil
-        shutil.rmtree(repo_path)
+        _remove_repo(repo_path)
     elif os.path.exists(repo_path):
         raise click.ClickException(f"Repository already exists: {repo_path}")
     GitStore.open(repo_path, branch=branch)
@@ -104,8 +116,8 @@ def destroy(ctx, force):
                 "Repository is not empty. Use -f to destroy."
             )
 
-    import shutil
-    shutil.rmtree(repo_path)
+    store._repo._drepo.close()
+    _remove_repo(repo_path)
     _status(ctx, f"Destroyed {repo_path}")
 
 

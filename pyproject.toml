@@ -7,13 +7,11 @@ name = "vost"
 version = "0.78.3"
 description = "A versioned filesystem backed by bare Git repositories"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = "Apache-2.0"
 classifiers = [
     "Development Status :: 4 - Beta",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "License :: OSI Approved :: Apache Software License",
@@ -44,8 +42,12 @@ fuse = [
 fsspec = [
     "fsspec>=2023.1.0",
 ]
+sqlite = [
+    "dulwich-sqlite>=0.6.1",
+]
 dev = [
     "vost[cli]",
+    "vost[sqlite]",
     "pytest>=8.0",
 ]
 
@@ -54,6 +56,10 @@ vost = "vost.cli:main"
 
 [project.entry-points."fsspec.specs"]
 vost = "vost._fsspec:VostFileSystem"
+
+# dulwich-sqlite is not on PyPI yet; develop against the GitHub repo.
+[tool.uv.sources]
+dulwich-sqlite = { git = "https://github.com/mhalle/dulwich-sqlite" }
 
 [tool.hatch.build.targets.sdist]
 exclude = ["rs/target", "ts/node_modules", "site", "tmp"]

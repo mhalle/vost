@@ -75,7 +75,7 @@ Rust, Node.js, and Deno are assumed to be installed via their standard installer
 
 ## Running tests per port
 
-### Python (1,367 tests)
+### Python (1,388 tests)
 
 ```bash
 uv run python -m pytest tests/ -v

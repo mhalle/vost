@@ -9,7 +9,7 @@ pip install vost            # core library
 pip install "vost[cli]"    # adds the vost command-line tool
 ```
 
-Requires Python 3.10+ and [dulwich](https://www.dulwich.io/).
+Requires Python 3.12+ and [dulwich](https://www.dulwich.io/).
 
 ## Hello world (Python)
 

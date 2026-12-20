@@ -201,11 +201,9 @@ class FS:
             FileNotFoundError: If *path* does not exist.
             IsADirectoryError: If *path* is a directory.
         """
-        data = read_blob_at_path(self._store._repo, self._tree_oid, path)
-        if offset or size is not None:
-            end = (offset + size) if size is not None else None
-            return data[offset:end]
-        return data
+        return read_blob_at_path(
+            self._store._repo, self._tree_oid, path, offset=offset, size=size
+        )
 
     def read_text(self, path: str | os.PathLike[str], encoding: str = "utf-8") -> str:
         """Read file contents as a string.
@@ -373,11 +371,7 @@ class FS:
         """
         if isinstance(hash, str):
             hash = hash.encode()
-        data = self._store._repo[hash].data
-        if offset or size is not None:
-            end = (offset + size) if size is not None else None
-            return data[offset:end]
-        return data
+        return self._store._repo.read_blob(hash, offset=offset, size=size)
 
     def iglob(self, pattern: str) -> Iterator[str]:
         """Expand a glob pattern against the repo tree, yielding unique matches.

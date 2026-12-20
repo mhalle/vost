@@ -276,14 +276,27 @@ def _entry_at_path(
 
 
 def read_blob_at_path(
-    repo: _Repository, tree_oid: bytes, path: str | os.PathLike[str]
+    repo: _Repository,
+    tree_oid: bytes,
+    path: str | os.PathLike[str],
+    *,
+    offset: int = 0,
+    size: int | None = None,
 ) -> bytes:
-    """Read a blob at the given path in the tree."""
+    """Read a blob (or a byte range of it) at the given path in the tree."""
     path = _normalize_path(path)
+    if offset or size is not None:
+        entry = _entry_at_path(repo, tree_oid, path) if path else None
+        if entry is not None and (entry[1] & 0o170000) != 0o040000:
+            return repo.read_blob(entry[0], offset=offset, size=size)
     obj = _walk_to(repo, tree_oid, path)
     if obj.type_num == GIT_OBJECT_TREE:
         raise IsADirectoryError(path)
-    return obj.data
+    data = obj.data
+    if offset or size is not None:
+        end = (offset + size) if size is not None else None
+        return data[offset:end]
+    return data
 
 
 def list_tree_at_path(

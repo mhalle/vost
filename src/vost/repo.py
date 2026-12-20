@@ -15,6 +15,7 @@ from dulwich.objects import Tag as _DTag
 from dulwich.objects import Tree as _DTree
 from dulwich.repo import Repo as _DRepo
 
+from . import _sqlite
 from .exceptions import StaleSnapshotError
 from .mirror import RefChange, MirrorDiff
 from .notes import NoteDict
@@ -164,6 +165,24 @@ class _Repository:
 
     def __getitem__(self, oid: bytes):
         return self._drepo.object_store[oid]
+
+    def read_blob(self, oid: bytes, *, offset: int = 0, size: int | None = None) -> bytes:
+        """Return an object's data, or a byte range of it.
+
+        Stores that support ranged reads (dulwich-sqlite's ``get_raw_range``)
+        only fetch the chunks that overlap the range.
+        """
+        if not offset and size is None:
+            return self[oid].data
+        store = self._drepo.object_store
+        ranged = getattr(store, "get_raw_range", None)
+        if ranged is not None:
+            if size is None:
+                size = max(store.get_object_size(oid) - offset, 0)
+            return ranged(oid, offset, size)[1]
+        data = self[oid].data
+        end = (offset + size) if size is not None else None
+        return data[offset:end]
 
     def get(self, ref_str: str):
         """Lookup by full or short hex hash."""
@@ -366,10 +385,13 @@ class GitStore:
 
     def _apply_config(self, *, compression: int | None = None, big_file_threshold: int | None = None):
         """Apply git config options to the repository."""
-        config = self._repo._drepo.get_config()
+        drepo = self._repo._drepo
+        config = drepo.get_config()
         changed = False
         if compression is not None:
             config.set((b"core",), b"compression", str(compression).encode())
+            if _sqlite.is_sqlite_repo(drepo):
+                _sqlite.set_compression(drepo, compression)
             changed = True
         if big_file_threshold is not None:
             value = str(big_file_threshold).encode()
@@ -382,7 +404,7 @@ class GitStore:
                 store.pack_big_file_threshold = big_file_threshold
             changed = True
         if changed:
-            config.write_to_path()
+            _sqlite.save_config(drepo, config)
 
     @classmethod
     def open(
@@ -398,8 +420,13 @@ class GitStore:
     ) -> GitStore:
         """Open or create a bare git repository.
 
+        A *path* ending in ``.db``, ``.sqlite`` or ``.sqlite3`` (or an
+        existing SQLite file) is stored as a single SQLite database via
+        dulwich-sqlite (``pip install 'vost[sqlite]'``) instead of a bare
+        git directory.  The API is the same either way.
+
         Args:
-            path: Path to the bare repository.
+            path: Path to the bare repository or SQLite file.
             create: If True (default), create the repo when it doesn't exist.
                     If False, raise FileNotFoundError when missing.
             branch: Initial branch name when creating (default "main").
@@ -409,14 +436,19 @@ class GitStore:
             compression: Zlib compression level for git objects (0-9).
                 None uses the git default (6). 0 disables compression,
                 which is ideal for pre-compressed data like Zarr chunks.
+                SQLite stores use zstd for any non-zero level (or None).
             big_file_threshold: Blobs larger than this (bytes) skip delta
                 compression during packing. 0 means all blobs skip deltas.
                 None uses the git default (512 MiB).
         """
         path = Path(path)
+        sqlite = _sqlite.is_sqlite_path(path)
 
         if path.exists():
-            repo = _Repository(str(path))
+            if sqlite:
+                repo = _Repository(_sqlite.open_sqlite_repo(path))
+            else:
+                repo = _Repository(str(path))
             store = cls(repo, author, email)
             store._apply_config(compression=compression, big_file_threshold=big_file_threshold)
             return store
@@ -424,7 +456,10 @@ class GitStore:
         if not create:
             raise FileNotFoundError(f"Repository not found: {path}")
 
-        repo = init_repository(str(path), bare=True)
+        if sqlite:
+            repo = _Repository(_sqlite.init_sqlite_repo(path, compression=compression))
+        else:
+            repo = init_repository(str(path), bare=True)
         store = cls(repo, author, email)
 
         if branch is not None:
@@ -552,11 +587,7 @@ class GitStore:
         """
         if isinstance(hash, str):
             hash = hash.encode()
-        data = self._repo[hash].data
-        if offset or size is not None:
-            end = (offset + size) if size is not None else None
-            return data[offset:end]
-        return data
+        return self._repo.read_blob(hash, offset=offset, size=size)
 
     def has_hash(self, hash: str | bytes) -> bool:
         """Check if a blob with the given hash exists in the object store."""
@@ -581,7 +612,10 @@ class GitStore:
         Returns:
             Number of objects packed.
         """
-        return self._repo._drepo.object_store.pack_loose_objects(progress=progress)
+        store = self._repo._drepo.object_store
+        packer = getattr(store, "pack_loose_objects", None)
+        # Stores without loose objects (e.g. SQLite) have nothing to pack.
+        return packer(progress=progress) if packer is not None else 0
 
     def gc(self, *, progress: Callable | None = None) -> int:
         """Run garbage collection: clean up temporary files and pack loose objects.
@@ -601,7 +635,8 @@ class GitStore:
         """
         store = self._repo._drepo.object_store
         store.prune()
-        return store.pack_loose_objects(progress=progress)
+        packer = getattr(store, "pack_loose_objects", None)
+        return packer(progress=progress) if packer is not None else 0
 
     def bundle_import(
         self,
