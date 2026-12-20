@@ -123,6 +123,26 @@ class _References:
 # Repository
 # ---------------------------------------------------------------------------
 
+# Git's default core.bigFileThreshold (512 MiB).
+_DEFAULT_BIG_FILE_THRESHOLD = 512 * 1024 * 1024
+
+
+def _relax_loose_object_size_limit(drepo) -> None:
+    """Undo dulwich's use of ``core.bigFileThreshold`` as a read cap.
+
+    Since dulwich 1.2.9 the disk object store refuses to inflate any loose
+    object larger than ``core.bigFileThreshold``.  Git itself uses that
+    setting only to skip delta compression, and vost (all five ports) writes
+    small values such as 0 for pre-compressed data, which would make every
+    non-empty loose object unreadable.  Keep the decompression-bomb guard,
+    but never below git's default threshold.
+    """
+    store = getattr(drepo, "object_store", None)
+    limit = getattr(store, "loose_object_size_limit", None)
+    if limit is not None and limit < _DEFAULT_BIG_FILE_THRESHOLD:
+        store.loose_object_size_limit = _DEFAULT_BIG_FILE_THRESHOLD
+
+
 class _Repository:
     """Thin wrapper around dulwich Repo."""
 
@@ -133,6 +153,7 @@ class _Repository:
             self._drepo = path_or_repo
         else:
             self._drepo = path_or_repo
+        _relax_loose_object_size_limit(self._drepo)
 
     @property
     def path(self) -> str:
@@ -351,7 +372,14 @@ class GitStore:
             config.set((b"core",), b"compression", str(compression).encode())
             changed = True
         if big_file_threshold is not None:
-            config.set((b"core",), b"bigfilethreshold", str(big_file_threshold).encode())
+            value = str(big_file_threshold).encode()
+            # core.bigFileThreshold is what git (and the other vost ports)
+            # honor; dulwich's own packer reads pack.bigFileThreshold.
+            config.set((b"core",), b"bigfilethreshold", value)
+            config.set((b"pack",), b"bigfilethreshold", value)
+            store = self._repo._drepo.object_store
+            if hasattr(store, "pack_big_file_threshold"):
+                store.pack_big_file_threshold = big_file_threshold
             changed = True
         if changed:
             config.write_to_path()
