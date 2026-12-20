@@ -4,6 +4,8 @@ All notable changes to vost are documented in this file.
 
 ## Unreleased
 
+## v0.78.3 (2026-12-20)
+
 **Fixed (Python):**
 
 - Repositories opened with `big_file_threshold=0` (or any `core.bigFileThreshold` below 512 MiB, including ones written by the other ports) could not read loose objects under dulwich ≥ 1.2.9, which treats that setting as a cap on loose-object size. vost now keeps dulwich's decompression-bomb guard at git's 512 MiB default or higher.
